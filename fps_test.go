@@ -60,7 +60,7 @@ func runFPS(t *testing.T, raw []string) {
 			desc = fmt.Sprintf(v.name, fd, c.Node)
 		}
 		if v.old {
-			desc = strings.Replace(desc, "keepalive-time=100 ! ", "keepalive-time=100 ! videorate drop-only=true max-rate=60 ! ", 1)
+			desc = strings.Replace(desc, "client-name=tvcast-video ! ", "client-name=tvcast-video ! videorate drop-only=true max-rate=60 ! ", 1)
 		}
 		pl, err := StartPipeline(desc, v.pace)
 		if err != nil {

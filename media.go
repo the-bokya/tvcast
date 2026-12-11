@@ -67,7 +67,7 @@ func buildPipeline(cfg *Config, f *Format, pwFD int, node uint32, host string, p
 	var b strings.Builder
 	// Frame pacing is a pad probe on "cap" (see gst.go), not videorate:
 	// videorate drops frames on compositor jitter and can hold one back.
-	fmt.Fprintf(&b, "pipewiresrc name=cap fd=%d path=%d do-timestamp=true keepalive-time=100 ! ", pwFD, node)
+	fmt.Fprintf(&b, "pipewiresrc name=cap fd=%d path=%d do-timestamp=true keepalive-time=100 client-name=tvcast-video ! ", pwFD, node)
 	fmt.Fprintf(&b, "videoconvertscale n-threads=4 add-borders=true ! %s,width=%d,height=%d,pixel-aspect-ratio=1/1 ! ", input, f.W, f.H)
 	fmt.Fprintf(&b, "%s ! %s ! h264parse config-interval=-1 ! %s ! mux.sink_4113 ", q1, enc, q1)
 	if f.Audio {
@@ -75,10 +75,18 @@ func buildPipeline(cfg *Config, f *Format, pwFD int, node uint32, host string, p
 		if gstHas("fdkaacenc") {
 			aac = "fdkaacenc bitrate=128000"
 		}
-		fmt.Fprintf(&b, "pulsesrc device=@DEFAULT_MONITOR@ do-timestamp=true provide-clock=false "+
-			"buffer-time=40000 latency-time=10000 ! audioconvert ! audioresample ! "+
-			"audio/x-raw,rate=48000,channels=2 ! %s ! aacparse ! audio/mpeg,mpegversion=4,stream-format=adts ! "+
-			"queue leaky=downstream max-size-time=100000000 max-size-buffers=0 max-size-bytes=0 ! mux.sink_4352 ", aac)
+		// The tvcast null sink's monitor yields no data while no app plays
+		// sound. TV players often clock video from audio, so a silent gap
+		// can stall the picture. A live silence source mixed in keeps the
+		// AAC stream continuous; audiomixer emits on its 10 ms deadline
+		// even when the desktop capture has nothing.
+		araw := "audio/x-raw,format=S16LE,rate=48000,channels=2,layout=interleaved"
+		fmt.Fprintf(&b, "audiomixer name=amix output-buffer-duration=10000000 ignore-inactive-pads=true ! %s ! "+
+			"%s ! aacparse ! audio/mpeg,mpegversion=4,stream-format=adts ! "+
+			"queue leaky=downstream max-size-time=100000000 max-size-buffers=0 max-size-bytes=0 ! mux.sink_4352 ", araw, aac)
+		fmt.Fprintf(&b, "audiotestsrc is-live=true wave=silence samplesperbuffer=480 ! %s ! amix. ", araw)
+		fmt.Fprintf(&b, "pulsesrc device=@DEFAULT_MONITOR@ client-name=tvcast-audio do-timestamp=true provide-clock=false "+
+			"buffer-time=40000 latency-time=10000 ! audioconvert ! audioresample ! %s ! amix. ", araw)
 	}
 	// PAT/PMT every 100 ms (9000 ticks of 90 kHz) so a TV that joins late locks on fast.
 	fmt.Fprintf(&b, "mpegtsmux name=mux alignment=7 pat-interval=9000 pmt-interval=9000 pcr-interval=1800 "+

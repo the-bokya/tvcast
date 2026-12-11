@@ -2,7 +2,7 @@ package main
 
 // Audio routing for a cast. Without it the pipeline captures the monitor of
 // the normal output, so the laptop speakers play ~100-200 ms ahead of the TV
-// (an echo). During an audio session we load a null sink "tvcast", make it
+// (an echo). During an audio session we load a null sink "tvcast_tv", make it
 // the default output (PipeWire moves every stream that follows the default),
 // and the pipeline's pulsesrc @DEFAULT_MONITOR@ then reads tvcast.monitor.
 // The volume keys keep working: they act on the default sink.
@@ -18,7 +18,12 @@ import (
 	"strings"
 )
 
-const tvSink = "tvcast"
+// tvSink must not equal any other PipeWire node name. tvcast's own capture
+// streams are named after the binary ("tvcast"), and a sink with that same
+// name let the session manager link the audio capture to a stream instead
+// of the sink monitor: no audio, and a 28 s hang when the pipeline stopped.
+// cleanup still matches the old name ("sink_name=tvcast" is a prefix).
+const tvSink = "tvcast_tv"
 
 func audioStateFile() string { return filepath.Join(filepath.Dir(tokenFile()), "audio_state") }
 
@@ -27,7 +32,8 @@ func pactl(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// tvcastModules returns the ids of loaded null-sink modules named tvcast.
+// tvcastModules returns the ids of loaded null-sink modules made by tvcast,
+// including the old sink name "tvcast".
 func tvcastModules() []string {
 	out, err := pactl("list", "short", "modules")
 	if err != nil {
@@ -36,7 +42,7 @@ func tvcastModules() []string {
 	var ids []string
 	for _, l := range strings.Split(out, "\n") {
 		f := strings.Fields(l)
-		if len(f) >= 3 && f[1] == "module-null-sink" && strings.Contains(l, "sink_name="+tvSink) {
+		if len(f) >= 3 && f[1] == "module-null-sink" && strings.Contains(l, "sink_name=tvcast") {
 			ids = append(ids, f[0])
 		}
 	}
@@ -50,7 +56,7 @@ func cleanupAudio() {
 		return
 	}
 	if b, err := os.ReadFile(audioStateFile()); err == nil {
-		if prev := strings.TrimSpace(string(b)); prev != "" && prev != tvSink {
+		if prev := strings.TrimSpace(string(b)); prev != "" && !strings.HasPrefix(prev, "tvcast") {
 			pactl("set-default-sink", prev)
 		}
 	}

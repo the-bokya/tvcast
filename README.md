@@ -59,11 +59,17 @@ Measured on a laptop (i5-10300H, UHD 630 + GTX 1650, 1080p, 120 Hz panel):
 3. **Capture**: xdg-desktop-portal ScreenCast, cursor embedded. The restore
    token is in `~/.config/tvcast/restore_token`, so the screen picker shows once.
 4. **Audio**: when the TV accepts AAC 48 kHz stereo, tvcast loads a null sink
-   named `tvcast` and makes it the default output while the session runs.
+   named `tvcast_tv` and makes it the default output while the session runs.
    Desktop sound then plays only on the TV, with no echo from the laptop
    speakers, and the volume keys still work. tvcast restores the previous
    default sink when the session ends. After a crash, the next run restores
    it from `~/.config/tvcast/audio_state`.
+   A live silence source is mixed into the capture, so the TV gets
+   continuous audio even when no app plays sound. Many TV players clock
+   video from audio, so gaps in the audio can stall the picture. The sink
+   name must differ from tvcast's own stream names (`tvcast-video`,
+   `tvcast-audio`). With equal names, the session manager can link the
+   capture to the wrong node.
 5. **Media**: see the pipeline comment in `media.go`. MPEG-TS uses the WFD
    PIDs (video 0x1011, audio 0x1100, PMT 0x100). RTP payload type 33.
 6. **Roaming lock** (`-lock-wifi`, on by default): NetworkManager runs

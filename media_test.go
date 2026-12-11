@@ -18,13 +18,13 @@ func TestPipelineLoopback(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		src := "pipewiresrc name=cap fd=99 path=42 do-timestamp=true keepalive-time=100"
+		src := "pipewiresrc name=cap fd=99 path=42 do-timestamp=true keepalive-time=100 client-name=tvcast-video"
 		if !strings.Contains(desc, src) {
 			t.Fatal("pipeline layout changed")
 		}
 		// 1280x800 BGRx at 120 fps: exercises scaling+letterbox and the fps cap.
 		desc = strings.Replace(desc, src, "videotestsrc name=cap is-live=true pattern=ball ! video/x-raw,format=BGRx,width=1280,height=800,framerate=120/1", 1)
-		desc = strings.Replace(desc, "pulsesrc device=@DEFAULT_MONITOR@", "audiotestsrc is-live=true", 1)
+		desc = strings.Replace(desc, "pulsesrc device=@DEFAULT_MONITOR@ client-name=tvcast-audio", "audiotestsrc is-live=true", 1)
 		desc = strings.Replace(desc, " provide-clock=false buffer-time=40000 latency-time=10000", "", 1)
 		ts := t.TempDir() + "/out.ts"
 		rx := exec.Command("gst-launch-1.0", "-q", "udpsrc", "port=15004",

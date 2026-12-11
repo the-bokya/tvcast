@@ -111,7 +111,7 @@ func TestAudioRoute(t *testing.T) {
 	if src, _ := pactl("get-default-source"); src == "" {
 		t.Log("no default source (fine)")
 	}
-	// The pipeline reads @DEFAULT_MONITOR@: it must now be tvcast.monitor.
+	// The pipeline reads @DEFAULT_MONITOR@: it must now be the tvcast_tv monitor.
 	out, err := exec.Command("gst-launch-1.0", "-q", "pulsesrc", "device=@DEFAULT_MONITOR@", "num-buffers=5",
 		"!", "fakesink").CombinedOutput()
 	if err != nil {
