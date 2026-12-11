@@ -69,23 +69,31 @@ Measured on a laptop (i5-10300H, UHD 630 + GTX 1650, 1080p, 120 Hz panel):
 
 ## Firewall
 
-The TV must reach TCP 7236 on the P2P interface. With an nftables input
-policy of `drop`, add this rule to `chain input` in `/etc/nftables.conf`,
-before any final `reject` rule:
+The TV must reach TCP 7236 on the P2P interface. tvcast carries the rule it
+needs:
 
 ```
-    iifname "p2p-*" tcp dport 7236 accept comment "miracast rtsp"
+iifname "p2p-*" tcp dport 7236 accept comment "miracast rtsp"
 ```
 
-Then run `sudo nft -f /etc/nftables.conf`. Without the rule, tvcast stops
-after 20 s with an error that names the firewall.
+`tvcast firewall` inserts it into every nftables input chain whose policy is
+`drop` (live, effective at once) and writes it into `/etc/nftables.conf`
+before the chain's first `reject` line (survives reboot). The edited file
+must pass `nft -c` before it replaces the old one, and the original is kept
+as `/etc/nftables.conf.tvcast.bak`. Both steps check for the rule first, so
+running the command again changes nothing. As a normal user, the command
+re-runs itself through `pkexec`, which shows the desktop password dialog.
+
+You do not have to run it by hand: when the TV does not connect within 20 s,
+tvcast runs this step once, then retries at once.
 
 ## Build and test
 
 ```
 go build -trimpath -ldflags='-s -w' -o tvcast . && install -m755 tvcast ~/.local/bin/
 go test .                                      # offline: format choice, fake-TV handshake, IE parser,
-                                               # loopback pipeline checked with ffprobe, audio
+                                               # loopback pipeline checked with ffprobe, audio, and
+                                               # `tvcast firewall` as root of a rootless netns (unshare -rn)
 TVCAST_PORTAL=1 go test -v -run Portal .       # real screen capture through the portal
 TVCAST_PORTAL=1 go test -v -run 'FPS' .        # compositor delivery rate and pipeline fps
 ```

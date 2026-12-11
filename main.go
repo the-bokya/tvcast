@@ -38,6 +38,13 @@ func logf(format string, a ...any) {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "firewall" {
+		if err := firewallCommand(); err != nil {
+			logf("firewall: %v", err)
+			os.Exit(1)
+		}
+		return
+	}
 	cfg := &Config{}
 	flag.StringVar(&cfg.Peer, "tv", "", "TV to use: P2P MAC address or part of its Wi-Fi Direct name (default: first Miracast TV found)")
 	flag.IntVar(&cfg.Bitrate, "bitrate", 12000, "video bitrate in kbit/s")
@@ -49,6 +56,10 @@ func main() {
 	flag.BoolVar(&cfg.Audio, "audio", true, "send desktop audio to the TV (it plays only there while casting); -audio=false for the lowest lag")
 	flag.BoolVar(&cfg.Solo, "solo", false, "disconnect normal Wi-Fi while casting so the radio never leaves the TV channel")
 	flag.BoolVar(&cfg.Verbose, "v", false, "log RTSP messages and the pipeline")
+	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, "usage: tvcast [flags]\n       tvcast firewall   allow the TV in on TCP 7236 (live + %s; asks for the admin password)\n\nflags:\n", nftConfPath())
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 
 	stop := make(chan struct{})
@@ -87,6 +98,7 @@ func run(cfg *Config, stop chan struct{}) error {
 	defer func() { capture.Close() }()
 
 	backoff := time.Second
+	fwTried := false
 	for {
 		start := time.Now()
 		err := castOnce(cfg, nm, ln, &capture, stop)
@@ -96,6 +108,15 @@ func run(cfg *Config, stop chan struct{}) error {
 		default:
 		}
 		logf("session ended: %v", err)
+		// Open the firewall once per run, then retry at once.
+		if errors.Is(err, errNoRTSP) && !fwTried {
+			fwTried = true
+			if ferr := firewallCommand(); ferr != nil {
+				logf("firewall: %v", ferr)
+			} else {
+				backoff = 0
+			}
+		}
 		if time.Since(start) > time.Minute {
 			backoff = time.Second
 		}
@@ -105,7 +126,7 @@ func run(cfg *Config, stop chan struct{}) error {
 			return errStopped
 		case <-time.After(backoff):
 		}
-		backoff = min(backoff*2, 10*time.Second)
+		backoff = min(max(backoff*2, time.Second), 10*time.Second)
 	}
 }
 
@@ -209,9 +230,7 @@ func acceptFrom(ln net.Listener, local string, timeout time.Duration, stop chan 
 		}
 		c.Close() // someone on another interface
 	}
-	return nil, fmt.Errorf("TV never connected to TCP 7236 on %s. The firewall probably drops it. Fix once:\n"+
-		"  sudo nft insert rule inet filter input iifname \"p2p-*\" tcp dport 7236 accept\n"+
-		"  (and add that rule to /etc/nftables.conf to keep it after reboot)", local)
+	return nil, fmt.Errorf("%w on %s within %s; the firewall probably drops it", errNoRTSP, local, timeout)
 }
 
 // warnChannels reports when the radio must split time between the normal
