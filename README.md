@@ -10,6 +10,7 @@ tvcast                 # find the first Miracast TV in range, connect, mirror. C
 tvcast -tv "Living"    # pick a TV by part of its Wi-Fi Direct name, or by its P2P MAC
 tvcast -audio=false    # video only: the lowest lag (TVs buffer more when audio is on)
 tvcast -solo           # drop normal Wi-Fi while casting, so the radio stays on the TV channel
+tvcast -lock-wifi=false # allow Wi-Fi roaming scans while casting (they freeze the video)
 tvcast -v              # log every RTSP message and the GStreamer pipeline
 ```
 
@@ -34,6 +35,8 @@ fps: screen 55.4  sent 53.0  (encode 6.8 ms/frame)
 | Static screen | the TV sees gaps | PipeWire keep-alive resends the last frame every 100 ms |
 | Wi-Fi queue | best effort | DSCP EF -> WMM video access category |
 | Radio sharing | silent | warns when Wi-Fi and the TV link use different channels. `-solo` removes it |
+| Roaming scans | a weak Wi-Fi signal triggers a full channel scan every ~30 s (up to 6 s off the TV channel): the video freezes, the audio keeps playing | pins Wi-Fi to its current access point while casting, so NetworkManager turns roaming scans off |
+| Radio stalls | packets dropped when the send buffer fills | 2 MB send buffer: a stall delays packets instead of dropping them |
 
 Measured on a laptop (i5-10300H, UHD 630 + GTX 1650, 1080p, 120 Hz panel):
 
@@ -63,7 +66,15 @@ Measured on a laptop (i5-10300H, UHD 630 + GTX 1650, 1080p, 120 Hz panel):
    it from `~/.config/tvcast/audio_state`.
 5. **Media**: see the pipeline comment in `media.go`. MPEG-TS uses the WFD
    PIDs (video 0x1011, audio 0x1100, PMT 0x100). RTP payload type 33.
-6. **Self-healing**: a pipeline failure restarts the pipeline in place (new
+6. **Roaming lock** (`-lock-wifi`, on by default): NetworkManager runs
+   wpa_supplicant bgscan `simple:30:-70:86400`, so below -70 dBm it scans all
+   channels every 30 s. NetworkManager turns bgscan off for a profile pinned
+   to one BSSID. tvcast pins the active profile to the current access point
+   in memory only (`nmcli connection modify --temporary`, the file on disk is
+   not written) and reconnects once (about 1 s). On exit it un-pins the
+   profile without a second reconnect. After a crash, the next run un-pins it
+   from `~/.config/tvcast/roam_state`.
+7. **Self-healing**: a pipeline failure restarts the pipeline in place (new
    PipeWire socket). A link or RTSP failure restarts from discovery with
    backoff (1 s -> 10 s). It stops only on Ctrl-C.
 
@@ -96,6 +107,7 @@ go test .                                      # offline: format choice, fake-TV
                                                # `tvcast firewall` as root of a rootless netns (unshare -rn)
 TVCAST_PORTAL=1 go test -v -run Portal .       # real screen capture through the portal
 TVCAST_PORTAL=1 go test -v -run 'FPS' .        # compositor delivery rate and pipeline fps
+TVCAST_WIFI=1 go test -v -run RoamLock .       # pin + un-pin the real Wi-Fi profile (one reconnect)
 ```
 
 Needs: Go 1.27+, GStreamer 1.24+ with gst-plugins-{base,good,bad,ugly},

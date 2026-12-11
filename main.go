@@ -28,6 +28,7 @@ type Config struct {
 	Encoder    string
 	Audio      bool
 	Solo       bool
+	LockWifi   bool
 	Verbose    bool
 }
 
@@ -54,6 +55,7 @@ func main() {
 	flag.IntVar(&cfg.GOPSeconds, "gop", 1, "seconds between keyframes (lower = faster recovery from Wi-Fi loss)")
 	flag.StringVar(&cfg.Encoder, "encoder", "auto", "auto, nvh264enc or x264enc")
 	flag.BoolVar(&cfg.Audio, "audio", true, "send desktop audio to the TV (it plays only there while casting); -audio=false for the lowest lag")
+	flag.BoolVar(&cfg.LockWifi, "lock-wifi", true, "pin normal Wi-Fi to its current access point while casting, so roaming scans cannot freeze the video (Wi-Fi reconnects once at start)")
 	flag.BoolVar(&cfg.Solo, "solo", false, "disconnect normal Wi-Fi while casting so the radio never leaves the TV channel")
 	flag.BoolVar(&cfg.Verbose, "v", false, "log RTSP messages and the pipeline")
 	flag.Usage = func() {
@@ -93,6 +95,10 @@ func run(cfg *Config, stop chan struct{}) error {
 	}
 	if cfg.Solo {
 		defer nm.Solo()()
+	} else if cfg.LockWifi {
+		defer nm.lockRoaming()()
+	} else {
+		cleanupRoaming()
 	}
 	var capture *Capture
 	defer func() { capture.Close() }()

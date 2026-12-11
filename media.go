@@ -10,7 +10,8 @@ package main
 //   -> h264parse (SPS/PPS before every IDR so the TV can join any time)
 //   -> mpegtsmux (WFD PIDs: video 0x1011, audio 0x1100, PMT 0x100)
 //   -> rtpmp2tpay (7 TS packets per RTP packet = 1328 bytes)
-//   -> udpsink sync=false, DSCP EF (Wi-Fi WMM video queue)
+//   -> udpsink sync=false, DSCP EF (Wi-Fi WMM video queue), 2 MB send
+//      buffer: a radio stall delays packets instead of dropping them
 
 import (
 	"fmt"
@@ -83,7 +84,7 @@ func buildPipeline(cfg *Config, f *Format, pwFD int, node uint32, host string, p
 	fmt.Fprintf(&b, "mpegtsmux name=mux alignment=7 pat-interval=9000 pmt-interval=9000 pcr-interval=1800 "+
 		"prog-map=\"program_map,sink_4113=(int)1,sink_4352=(int)1,PMT_1=(uint)256\" ! "+
 		"rtpmp2tpay pt=33 mtu=1400 ! "+
-		"udpsink host=%s port=%d bind-port=%d qos-dscp=46 sync=false async=false", host, port, srcRTPPort)
+		"udpsink host=%s port=%d bind-port=%d qos-dscp=46 sync=false async=false buffer-size=2097152", host, port, srcRTPPort)
 	return b.String(), nil
 }
 
